@@ -34,6 +34,9 @@ nav button[aria-current=page]{border-color:#fff}
 #days{margin:14px 0 18px}
 #days button{background:#0003;padding:8px 12px}
 #days button[aria-pressed=true]{background:#fff;color:#a11b14}
+#when{display:flex;align-items:center;gap:12px;margin-top:10px}#when label{font-weight:600}
+#date{width:auto;height:44px;padding:0 10px;font-size:16px;background:#0003;border-color:#fff8;color:#fff;color-scheme:dark}
+#dmsg:empty{display:none}
 #bar{display:block;width:100%;height:110px;margin-top:10px}
 #load{font-weight:600}
 main section{padding-top:28px}
@@ -75,6 +78,7 @@ details ol li{list-style:decimal}
 #remind{background:var(--soft);border-radius:8px;padding:14px;margin-top:16px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .week li{display:grid!important;grid-template-columns:110px minmax(0,1fr);padding:10px 0;border-bottom:1px solid var(--line);margin:0!important}
+#log .mo{margin-top:22px}
 #plan h3{margin-top:26px}
 </style>
 </head>
@@ -82,7 +86,7 @@ details ol li{list-style:decimal}
 <header><div class="in">
 <nav aria-label="Views"><button id="v-workout">Workout</button><button id="v-history">History</button><button id="v-plan">How it works</button></nav>
 <div id="top"><div id="days" role="group" aria-label="Choose a workout"></div>
-<h1 id="title"></h1><p id="wk"></p>
+<h1 id="title"></h1><div id="when"><label for="date">Workout date</label><input type="date" id="date"></div><p id="dmsg" role="status"></p><p id="wk"></p>
 <svg id="bar" role="img" aria-label="Barbell with today's plates"></svg><p id="load"></p></div>
 </div></header>
 <main class="in">
@@ -105,6 +109,7 @@ details ol li{list-style:decimal}
 <ul><li>Main lifts: hit 5 reps on every set and the target goes up 5 lb. Miss twice in a row and it drops about 10%.</li><li>Other lifts: add a rep each time. At the top of the range on every set, the weight goes up 5 lb and reps reset.</li><li>Assisted pull-ups: the help goes down 5 lb instead.</li><li>These are suggestions. If a weight feels wrong today, type a lighter one.</li></ul>
 <h3>Lifting safely</h3>
 <ul><li>Set the rack's safety bars just below your lowest squat, and at chest height on bench.</li><li>Breathe in and brace before each rep, then breathe out as you finish it.</li><li>Stop an exercise if it causes sharp or worsening pain. Stop the workout and get medical help for chest pain, fainting or unusual breathlessness.</li></ul>
+<h3>Looking back</h3><p>Every workout is saved with its date. Open History and tap one to see each set, or Edit to correct it. To add a workout you forgot to log, choose the workout, change its date at the top, then fill in your sets.</p>
 <h3>Machine taken?</h3><p>Tap Swap beside the exercise. The substitute keeps its own weights and history, and the usual exercise is back next time.</p>
 <h3>Short on time?</h3><p>Skip the last pair of exercises. Keep the warm-up and the first two lifts.</p>
 </section></div>
@@ -203,8 +208,8 @@ const weekNow=()=>Math.floor(before().filter(s=>main4.includes(s.day)).length/4)
 const exs=d=>D[d].b.flatMap(b=>b.x),act=e=>S.alt?.[e.id]?e.alt:e,now=()=>exs(S.day).map(act),every=d=>exs(d).flatMap(e=>[e,e.alt]);
 const count=e=>S.week<=2?Math.max(1,e.sets-1):S.week===8?Math.ceil(e.sets/2):e.sets;
 const r5=x=>Math.round(x/5)*5;
-function perf(s,e){const g=good(s.sets?.[e.id]);if(!g.length)return null;if(e.bw)return{w:0,r:Math.min(...g.map(x=>x.r))};
- const w=(e.inc<0?Math.min:Math.max)(...g.map(x=>x.w));return{w,r:Math.min(...g.filter(x=>x.w===w).map(x=>x.r))}}
+function perf(s,e){const g=good(s.sets?.[e.id]);if(!g.length)return null;if(e.bw)return{t:s.started,w:0,r:Math.min(...g.map(x=>x.r))};
+ const w=(e.inc<0?Math.min:Math.max)(...g.map(x=>x.w));return{t:s.started,w,r:Math.min(...g.filter(x=>x.w===w).map(x=>x.r))}}
 function suggest(e){
  const h=before().filter(s=>s.week!==8).map(s=>perf(s,e)).filter(Boolean),p=h[0];
  if(!p)return{r:e.lo};
@@ -218,13 +223,21 @@ function suggest(e){
 const ru=e=>e.u==='sec'?'sec':e.ru||'reps';
 const goal=(e,i)=>{const s=suggest(e),a=S.sets[e.id]||[];let w=s.w;for(let j=0;j<i;j++)if(a[j]?.w!=null)w=a[j].w;return{w,r:s.r}};
 const fresh=d=>{S=null;const w=weekNow();S={id:null,day:d,started:0,week:w,sets:{},steps:{},alt:{},note:'',done:0}};
-function pick(d){const o=all().find(s=>s.day===d&&!s.done&&s.started>Date.now()-216e5);o?S=o:fresh(d);build()}
-function auto(){const o=all().find(s=>!s.done&&s.started>Date.now()-216e5);if(o){S=o;return build()}
+function pick(d){const o=all().find(s=>s.day===d&&!s.done&&(s.mod||s.started)>Date.now()-216e5);o?S=o:fresh(d);build()}
+function auto(){const o=all().find(s=>!s.done&&(s.mod||s.started)>Date.now()-216e5);if(o){S=o;return build()}
  const l=all().find(s=>main4.includes(s.day)&&lifted(s));fresh(l?main4[(main4.indexOf(l.day)+1)%4]:'la');build()}
-function touch(){const t=Date.now();if(!S.id){S.started=t;S.id='s'+t}S.mod=t;store[S.id]=S;keep()}
+const ymd=t=>{const d=new Date(t);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const day=(t,o)=>new Date(t).toLocaleDateString(undefined,o);
+$('date').onchange=()=>{const v=$('date').value,n=Date.now();
+ if(!v||v>ymd(n)||v<'2000'){$('dmsg').textContent='Pick today or an earlier date.';$('date').value=ymd(S.started||n);return}
+ $('dmsg').textContent='';const[y,m,d]=v.split('-').map(Number),o=new Date(S.started||n);
+ S.started=Math.min(n,new Date(y,m-1,d,o.getHours(),o.getMinutes(),o.getSeconds()).getTime());
+ if(S.id)touch();if(!lifted(S)){S.week=weekNow();build()}else patch()};
+function touch(){const t=Date.now();if(!S.id){S.started=S.started||t;S.id='s'+t}S.mod=t;store[S.id]=S;keep()}
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const stepHtml=(s,k)=>`<li class="step" data-k="${k}"><button class="tick" aria-label="Done: ${esc(s[0])}" data-step="${k}"></button><div><h3>${esc(s[0])}</h3><div class="amt">${esc(s[1])}</div><div class="how">${s[2]==='R'?'<div id="ramp"></div>':`<p>${esc(s[2])}</p>`}${s[3]?`<button class="go" data-time="${k}">Start ${mmss(s[3])}</button>`:''}</div></div></li>`;
 function build(){
+ $('dmsg').textContent='';
  const d=D[S.day];
  $('days').innerHTML=Object.entries(D).map(([k,x])=>`<button data-day="${k}" aria-pressed="${k===S.day}">${x.n}</button>`).join('');
  $('title').textContent=d.n;
@@ -234,10 +247,11 @@ function build(){
  $('note').value=S.note||'';patch()}
 function plates(w){let s=(w-45)/2,o=[];for(const p of[45,35,25,10,5,2.5])while(s>=p-.01){o.push(p);s-=p}return o}
 function patch(){
+ if(document.activeElement!==$('date'))$('date').value=ymd(S.started||Date.now());$('date').max=ymd(Date.now());
  const d=D[S.day],m=now()[0];
  $('wk').textContent=`${d.f}. Week ${S.week} of 8: ${S.day==='fb'?(S.week<5?'best left until week 5':'keep it light'):S.week<=2?'stop with 3 to 4 reps left':S.week===8?'easy week':'stop with about 2 reps left'}.`;
  for(const e of now()){const s=suggest(e);
-  $('t-'+e.id).textContent=s.last?`Today: ${e.bw?'':s.w+' '+e.u+' × '}${s.r} ${ru(e)}. ${e.bw?'':s.why+'.'} Last time: ${e.bw?'':s.last.w+' × '}${s.last.r}.`:e.main?'First time: find your weight in the last warm-up step.':e.bw?'First time: stop while it still feels controlled.':e.inc<0?'First time: pick enough help to have 3 or 4 reps left.':'First time: start light. Pick a weight that leaves 3 or 4 reps in the tank.';
+  $('t-'+e.id).textContent=s.last?`Today: ${e.bw?'':s.w+' '+e.u+' × '}${s.r} ${ru(e)}. ${e.bw?'':s.why+'.'} Last time (${day(s.last.t,{month:'short',day:'numeric'})}): ${e.bw?'':s.last.w+' × '}${s.last.r}.`:e.main?'First time: find your weight in the last warm-up step.':e.bw?'First time: stop while it still feels controlled.':e.inc<0?'First time: pick enough help to have 3 or 4 reps left.':'First time: start light. Pick a weight that leaves 3 or 4 reps in the tank.';
   for(let i=0;$('r-'+e.id+'-'+i);i++){const g=goal(e,i);$('r-'+e.id+'-'+i).placeholder=g.r;const w=$('w-'+e.id+'-'+i);if(w)w.placeholder=g.w??'?'}}
  const keys=[...document.querySelectorAll('#workout [data-k]')];let nx=0;
  /* pairs alternate, so order sets inside a block by set number */
@@ -313,12 +327,12 @@ function hist(){
  $('bkinfo').textContent=meta.backup?`Last backup: ${new Date(meta.backup).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}.`:'No backup saved yet.';
  const A=all().filter(s=>lifted(s)||s.done);
  $('best').innerHTML=main4.map(k=>{const e=exs(k)[0],h=A.map(s=>perf(s,e)).filter(Boolean);const c=h.length>1?h[0].w-h.at(-1).w:0;return`<div><div>${e.n}</div><div class="big">${h.length?esc(h[0].w)+' lb':'Not yet'}</div><div class="mut">${h.length>1?(c>0?'Up ':c<0?'Down ':'')+(c?Math.abs(c)+' lb since you started':'Same as your first log'):h.length?'First log':'Shows after your first set'}</div></div>`}).join('');
- $('log').innerHTML=A.length?A.map(s=>`<details><summary>${new Date(s.started).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}: ${esc(D[s.day]?.n||'Workout')}${s.done?'':' (not finished)'}</summary><ul>${(D[s.day]?every(s.day):[]).filter(e=>good(s.sets[e.id]).length).map(e=>`<li>${esc(e.n)}: ${good(s.sets[e.id]).map(x=>e.bw?esc(x.r)+' '+ru(e):esc(x.w)+' × '+esc(x.r)).join(', ')}</li>`).join('')}</ul>${s.note?`<p>${esc(s.note)}</p>`:''}<div class="acts"><button data-edit="${esc(s.id)}">Edit</button><button data-del="${esc(s.id)}">Delete</button></div></details>`).join(''):'<p>Your finished workouts will be listed here.</p>'}
+ $('log').innerHTML=A.length?A.map((s,i)=>{const mo=day(s.started,{month:'long',year:'numeric'});return(i&&day(A[i-1].started,{month:'long',year:'numeric'})===mo?'':`<h3 class="mo">${mo}</h3>`)+`<details><summary>${day(s.started,{weekday:'short',month:'short',day:'numeric'})}: ${esc(D[s.day]?.n||'Workout')}${s.done?'':' (not finished)'}</summary><ul>${(D[s.day]?every(s.day):[]).filter(e=>good(s.sets[e.id]).length).map(e=>`<li>${esc(e.n)}: ${good(s.sets[e.id]).map(x=>e.bw?esc(x.r)+' '+ru(e):esc(x.w)+' × '+esc(x.r)).join(', ')}</li>`).join('')}</ul>${s.note?`<p>${esc(s.note)}</p>`:''}<div class="acts"><button data-edit="${esc(s.id)}">Edit</button><button data-del="${esc(s.id)}">Delete</button></div></details>`}).join(''):'<p>Your finished workouts will be listed here.</p>'}
 function show(v){view=v;for(const x of['workout','history','plan']){$(x).hidden=x!==v;$('v-'+x).toggleAttribute('aria-current',false);if(x===v)$('v-'+x).setAttribute('aria-current','page')}$('top').hidden=v!=='workout';if(v==='history')hist();if(v==='workout'&&S){if(location.hash&&location.hash!=='#workout')history.replaceState(null,'','#workout');if(S.done&&S.done<Date.now()-216e5&&editing!==S.id)auto();else patch()}}
 const route=()=>{const h=location.hash.slice(1);show(['history','plan'].includes(h)?h:'workout')};
 addEventListener('hashchange',route);
 addEventListener('storage',e=>{if(e.key!==LS)return;load();if(S.id&&store[S.id])S=store[S.id];build();if(view==='history')hist()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(view==='workout')patch()}});
 const ro=new ResizeObserver(()=>{if(S&&view==='workout')patch()});ro.observe(document.querySelector('header'));
 function load(){try{const l=JSON.parse(localStorage.getItem(LS)||'null');if(l){store=l.store||{};meta=l.meta||{}}}catch{$('stat').textContent='This browser is blocking storage, so nothing you log here will be kept.'}}
 load();auto();route();nag();
