@@ -1,5 +1,5 @@
 // Change VERSION whenever any file below changes, or phones keep the old copy.
-const VERSION = '2';
+const VERSION = '3';
 const PREFIX = 'workout-log-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
